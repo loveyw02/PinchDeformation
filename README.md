@@ -1,61 +1,183 @@
-# XR Interaction Toolkit Examples - Version 3.4.0
+# Pinch Deformation Detecting (PDD)
 
-## Introduction
+Unity XR research prototype for detecting pinch deformation from right-hand XR joint poses and using the measured deformation to control interaction gain in 1D and 2D tasks.
 
-This project provides examples that use Unity's [XR Interaction Toolkit](https://docs.unity3d.com/Manual/com.unity.xr.interaction.toolkit.html) (XRI) to demonstrate its functionality with example assets and behaviors.
-The intention of this project is to provide a means for getting started with the features in the XR Interaction Toolkit package.
+The project is built on Unity's XR Interaction Toolkit sample assets, but the project-specific implementation is centered on the `Assets/Scripts` PDD components and the custom scenes in `Assets/Scenes`.
 
-> Note: If you are looking for the original XRI Examples project, that has been archived into two separate branches [Classic 1.0](https://github.com/Unity-Technologies/XR-Interaction-Toolkit-Examples/tree/1.0/classic) and [Classic 2.2](https://github.com/Unity-Technologies/XR-Interaction-Toolkit-Examples/tree/classic/2.2). Both of these branches still have both the `AR` and `VR` projects available.
+## Project Goals
 
-## Getting started
+- Estimate pinch state and post-pinch deformation from hand-tracking joints.
+- Map calibrated pinch deformation (`PinchD`) to control-display gain (`CD gain`).
+- Support a 1D slider matching task and a 2D path tracing task.
+- Record reproducible 2D tracing trial samples for later analysis.
+- Keep generated Unity cache files out of version control.
 
-### Requirements
-The current version of the XRI Examples is compatible with the following versions of the Unity Editor:
+## Environment
 
-* 6000.3
+- Unity Editor: `6000.3.9f1`
+- Render pipeline: Universal Render Pipeline `17.3.0`
+- XR packages:
+  - Meta XR SDK All `201.0.0`
+  - XR Interaction Toolkit `3.4.0`
+  - XR Management `4.5.4`
+  - OpenXR `1.16.1`
+  - Input System `1.18.0`
 
-### Downloading the project
+The package versions are pinned in `Packages/manifest.json` and `Packages/packages-lock.json`.
 
-1. Clone or download this repository to a workspace on your drive
-    1. Click the **⤓ Code** button on this page to get the URL to clone with Git or click **Download ZIP** to get a copy of this repository that you can extract
-1. Open a project in Unity
-    1. Download, install, and run [Unity Hub](https://unity3d.com/get-unity/download)
-    1. In the **Installs** tab, select **Locate** or **Add** to find or install Unity 6000.3 LTS or later. Include the **Windows Build Support (IL2CPP)** module if building for PC, and the **Android Build Support** if building for Android (for example, Meta Quest).
-    1. In the **Projects** tab, click **Add**
-    1. Browse to folder where you downloaded a copy of this repository and click **Select Folder**
-    1. Verify the project has been added as **XR-Interaction-Toolkit-Examples**, and click on it to open the project
+## Repository Layout
 
-## General setup
+```text
+Assets/
+  Scenes/
+    ForcePinch.unity
+    PinchInteraction.unity
+    SampleScene.unity
+  Scripts/
+    PinchDeformationForceData.cs
+    PinchDeformationPinchDistanceInput.cs
+    PinchDeformationCdGainSliderDriver.cs
+    PinchDeformationCdGainTransformDriver.cs
+    PinchDeformationSliderHandleGrabInput.cs
+    Task1DSliderValueController.cs
+    Task2DCdGainCursorDriver.cs
+    Task2DShapePath.cs
+    Task2DTrialLogger.cs
+    TaskSelection.cs
+  XRI_Examples/
+    Unity XR Interaction Toolkit example assets retained as dependencies/reference material.
+Packages/
+ProjectSettings/
+```
 
-The main example scene is located at `Assets/XRI_Examples/Scenes/XRI_Examples_Main`. This example scene is laid out as a ring with different stations along it. The first examples you will encounter are the simplest use-cases of XRI features. Behind each example is a doorway leading to advanced uses of each feature.
+Generated Unity folders such as `Library/`, `Temp/`, `Logs/`, `UserSettings/`, and IDE-generated project files are intentionally ignored by Git.
 
-Use the simple examples when you need objects you can copy-and-paste, while leveraging the advanced examples when needing to achieve complex outcomes.
+## Main Scenes
 
-The **XR Origin** is located within the **Complete Set Up** prefab. This prefab contains everything needed for a fully functional user interaction with XRI. This includes the components needed for general input, interaction, and UI interaction.
+- `Assets/Scenes/ForcePinch.unity`: primary PDD experiment scene with calibration UI, 1D task, 2D task, pinch deformation input, CD gain drivers, and trial logging.
+- `Assets/Scenes/PinchInteraction.unity`: related pinch-interaction scene with the same core PDD components.
+- `Assets/XRI_Examples/Scenes/XRI_Examples_Main.unity`: original XR Interaction Toolkit sample scene, currently still listed in Unity build settings as sample/reference content.
 
-Scripts, assets, and prefabs related to each feature or use case are located in the associated folder in `Assets/XRI_Examples`.
+For experiments, open `Assets/Scenes/ForcePinch.unity` unless you intentionally need the XRI sample scene.
 
-The following stations are available in the XRI Examples:
+## Core Implementation
 
-* [Station 1: Locomotion Setup](Documentation/LocomotionSetup.md) - Overview of the built-in locomotion options and how to configure them.
-* [Station 2: Grab Interactables](Documentation/GrabInteractables.md) - Basic object manipulation.
-* [Station 3: Activate Interactables](Documentation/ActivateInteractables.md) - Manipulation of objects that can be triggered by the user.
-* [Station 4: Socket Interactors](Documentation/SocketInteractors.md) - Manipulation of objects that can snap to specific positions.
-* [Station 5: Gaze Interaction](Documentation/Gaze.md) - Leverage the eye-tracked or head-based gaze interactor to add assistive interaction.
-* [Station 6: Focus Interaction](Documentation/Focus.md) - Interaction with focused objects.
-* [Station 7: 2D UI](Documentation/UI-2D.md) - Creation and interaction with [world space](https://docs.unity3d.com/Packages/com.unity.ugui@1.0/manual/UICanvas.html#world-space) 2D UI.
-* [Station 8: 3D UI](Documentation/UI-3D.md) - Creation and interaction with 3D constrained controls.
-* [Station 9: Physics Interactables](Documentation/PhysicsInteractables.md) - Best practices for combining physics and XR input.
-* [Station 10: Climb Interactables](Documentation/ClimbInteractables.md) - Interaction with objects that allow for climbing.
+### Pinch Sensing
 
-For a list of new features and deprecations, see [XRI Examples Changelog](CHANGELOG.md).
+`PinchDeformationPinchDistanceInput` reads right-hand poses through `XRHandSubsystem`. It uses the thumb tip and index tip distance to detect pinch state, then computes post-pinch deformation from distances between:
 
-For an overview of how the [Input System](https://docs.unity3d.com/Manual/com.unity.inputsystem.html) is used in this example, see [Input](Documentation/Input.md).
+- index distal and thumb distal
+- index intermediate and thumb distal
+- index proximal and thumb proximal
 
-## Sharing feedback
+After the configured pinch hold duration, the component exposes:
 
-The [XR Interaction Toolkit and Input forum](https://forum.unity.com/forums/xr-interaction-toolkit-and-input.519/) is the best place to open discussions and ask questions. Please use the [public roadmap](https://portal.productboard.com/brs5gbymuktquzeomnargn2u) to submit feature requests. If you encounter a bug, please use the Unity Bug Reporter in the Unity Editor, accessible via **Help &gt; Report a Bug**. Include “XR Interaction Toolkit” in the title to help our team triage things appropriately!
+- current pinch distance in meters
+- normalized pinch amount
+- initial deformation baseline
+- current `PinchD`
+- pinch and pinch-deformation activity flags
+- joint-resolution diagnostics
 
-## Contributions and pull requests
+### Force and CD Gain Mapping
 
-We are not accepting pull requests at this time.
+`PinchDeformationForceData` provides the central signal pipeline. It supports three input modes:
+
+- `PinchDistance`: uses `PinchDeformationPinchDistanceInput`
+- `Esp32Udp`: listens for UDP samples, default port `4210`
+- `Manual`: inspector-controlled fallback value
+
+The current implementation calibrates three `PinchD` anchors:
+
+- minimal deformation
+- moderate deformation
+- maximal deformation
+
+Those anchors are mapped to configurable CD gain values:
+
+- minimal `PinchD` -> high gain, default `4.0`
+- moderate `PinchD` -> baseline gain, default `1.0`
+- maximal `PinchD` -> low gain, default `0.25`
+
+Calibration uses per-level hold windows and k-means-style anchor estimation. Invalid samples and calibration failures are reported through Unity logs rather than silently ignored.
+
+### Interaction Drivers
+
+- `PinchDeformationCdGainSliderDriver`: applies CD gain to a UI `Slider`.
+- `PinchDeformationCdGainTransformDriver`: applies CD gain to transform movement.
+- `Task2DCdGainCursorDriver`: applies CD gain to a 2D tracing cursor.
+- `PinchDeformationSliderHandleGrabInput`: tracks slider handle grab state through XR interactable events.
+
+The drivers can require an active pinch and include release rollback stabilization to reduce discontinuities after releasing interaction.
+
+### Tasks
+
+`TaskSelection` controls whether the 1D or 2D task root is active and can gate task start behind calibration.
+
+`Task1DSliderValueController` manages the 1D target/user slider display. Target generation can use a deterministic seed, currently defaulting to `20260515`.
+
+`Task2DShapePath` generates target paths for 2D tracing:
+
+- circle
+- square
+- triangle
+- spiral
+- star
+
+It also provides coordinate conversion between canvas-local units and meters, plus nearest-path error computation.
+
+`Task2DTrialLogger` records 2D tracing samples at a configurable frequency, default `100 Hz`.
+
+## 2D Trial Logs
+
+2D logs are written as CSV files under:
+
+```text
+Application.persistentDataPath/Task2DTracingLogs/
+```
+
+File names include participant id, condition id, trial id, shape, and timestamp.
+
+Each CSV contains:
+
+- sample index
+- Unity time in seconds
+- participant, condition, and trial IDs
+- path shape
+- pinch state
+- pinch deformation active state
+- cursor position in meters
+- hand position in meters
+- `PinchD`
+- raw `pd_value`
+- current CD gain
+- nearest-path error in meters
+
+## Getting Started
+
+1. Clone the repository.
+2. Open the project root in Unity Hub using Unity `6000.3.9f1`.
+3. Let Unity restore packages from `Packages/manifest.json`.
+4. Open `Assets/Scenes/ForcePinch.unity`.
+5. Confirm XR hand tracking is enabled for the target runtime/device.
+6. Enter Play Mode.
+7. Run calibration through the scene UI, then start the selected task.
+
+## Reproducibility Notes
+
+- Unity package versions are locked in `Packages/packages-lock.json`.
+- The 1D target generator supports deterministic target randomization.
+- 2D task logs include trial metadata and timestamped sample rows.
+- Runtime logs report missing hand tracking, invalid pinch distances, UDP parsing failures, and calibration failures.
+- Unity-generated cache folders are excluded from Git and should be regenerated locally by Unity.
+
+## Known Limitations
+
+- The active PDD workflow depends on right-hand XR hand tracking through `XRHandSubsystem`.
+- Build settings still include the original XRI example scene; use `ForcePinch.unity` for PDD experiments unless build settings are intentionally changed.
+- Calibration values are runtime state and are not currently persisted across sessions.
+- No automated Unity test suite is currently included for the PDD scripts.
+
+## License and Third-Party Content
+
+This repository includes Unity XR Interaction Toolkit sample content and Meta XR dependencies. Review `LICENSE.md`, package licenses, and Unity/Meta asset terms before redistribution or publication.
